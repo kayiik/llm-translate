@@ -1,0 +1,129 @@
+# Changelog — kayiik/llm-translate
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+This file was created on 2026-12-07 and backfilled from the commit history
+and the GitHub release records. Release dates below are the GitHub release
+publication dates. `HEAD` (`397b654`) is exactly the `v0.0.7` tag — there is
+no unreleased code on `main` as of 2026-12-08.
+
+## [Unreleased]
+
+### Added
+
+- This CHANGELOG, backfilled from commit history and release records
+  (v0.0.1–v0.0.7), including the note on the retracted tags below.
+
+## [0.0.7] - 2026-11-02
+
+Formatting-only patch; no behaviour change.
+
+### Fixed
+
+- Formatted `responses_stream.go` for CI (`397b654` "Format Responses bridge
+  for CI"). This is the `v0.0.7` tag itself; the CI run on the `v0.0.6`
+  commit had failed, and this change restored a green run.
+
+## [0.0.6] - 2026-11-02
+
+### Added
+
+- Response-phase qualification: qualify final-answer Chat display and
+  response metadata (`1a803a8`, with `response_phase_qualification_test.go`).
+
+### Changed
+
+- Assessment and compatibility refinements (`assessment.go`,
+  `compatibility_conversions.go`, `responses_stream.go`,
+  `responses_chat_stream.go`).
+
+## [0.0.5] - 2026-11-02
+
+### Fixed
+
+- Preserve late source input usage in observed streams (`ccaac2d`,
+  `observed_stream.go`).
+
+## [0.0.4] - 2026-10-23
+
+### Added
+
+- Assess observed Chat response annotations (`62d7717`, #4), building on
+  the staging merge `1611726` (PR #3).
+
+## [0.0.3] - 2026-10-23
+
+The largest release so far: fidelity assessment, observed streams and usage
+observation, structured output, and the bounded realtime audio mapping.
+
+### Added
+
+- Conversion fidelity assessment (`AssessConversion`, `assessment.go`),
+  reporting via `vendor_losses.go` (already present since v0.0.1).
+- Observed streams and usage observation (`observed_stream.go`,
+  `usage_observation.go`, `usage_details.go`) with exact integer handling.
+- Structured-output mapping (`structured_output.go`, `response_format.go`).
+- OpenAI Responses streaming (`responses_stream.go`,
+  `responses_chat_stream.go`).
+- Bounded OpenAI to Gemini realtime audio mapping (`realtime/`).
+- Media/file input preservation across compatible request conversions
+  (`media_input.go`).
+- Expanded README documentation of the new surfaces.
+
+## [0.0.2] - 2026-10-12
+
+### Added
+
+- Carry `response_format` as Responses `text.format` (`6c2eb37`, #2).
+
+### Changed
+
+- Retracted `v0.4.0` and `v0.4.1` (`f9beb04`, PR #1): those versions were
+  tagged by mistake while the repository was being set up; `v0.0.1` is the
+  first release. See "Retracted versions" below.
+
+## [0.0.1] - 2026-10-09
+
+### Added
+
+- Initial release: zero-dependency Go library for translating between LLM
+  provider wire formats, with no HTTP, server, database, auth, or logging.
+- Anthropic Messages ↔ OpenAI Chat (`anthropic.go`, `stream.go`).
+- OpenAI Chat ↔ OpenAI Responses (`responses.go`, `response_format.go`).
+- Typed wire codecs (`wire/`).
+- Fidelity/usage groundwork (`compatibility.go`, `vendor_losses.go`) and
+  golden tests under `testdata/golden/`.
+
+## Retracted versions
+
+- `v0.4.0` / `v0.4.1` were tagged by mistake during repository setup and are
+  retracted in `go.mod` ("Tagged by mistake while the repository was set up;
+  v0.0.1 is the first release"), so Go tooling will not select them.
+- The `v0.4.0` tag no longer exists on the remote. The `v0.4.1` tag still
+  exists and points at the retract commit itself (`f9beb04`); it is left in
+  place deliberately — deleting it would not remove it from the Go module
+  proxy cache, and the retract already blocks selection.
+- No dependent references either version: `llmgw-core` pins `v0.0.5`,
+  `llm-gateway` pins `v0.0.7`, and `llmgw-extension` pins `v0.0.7`. The
+  gateway's `.github/dependabot.yml` additionally ignores `= v0.4.0` and
+  `= v0.4.1` for this module, so Dependabot will never propose them.
+
+## The 0.0.5 → 0.0.7 path
+
+- `0.0.5` preserved late source input usage in observed streams.
+- `0.0.6` added response-phase qualification for final-answer Chat display
+  and response metadata, plus assessment/compatibility refinements.
+- `0.0.7` is a formatting-only patch (`responses_stream.go`, for CI) on top
+  of `0.0.6`, with no behaviour change.
+
+[Unreleased]: https://github.com/kayiik/llm-translate/compare/v0.0.7...HEAD
+[0.0.7]: https://github.com/kayiik/llm-translate/compare/v0.0.6...v0.0.7
+[0.0.6]: https://github.com/kayiik/llm-translate/compare/v0.0.5...v0.0.6
+[0.0.5]: https://github.com/kayiik/llm-translate/compare/v0.0.4...v0.0.5
+[0.0.4]: https://github.com/kayiik/llm-translate/compare/v0.0.3...v0.0.4
+[0.0.3]: https://github.com/kayiik/llm-translate/compare/v0.0.2...v0.0.3
+[0.0.2]: https://github.com/kayiik/llm-translate/compare/v0.0.1...v0.0.2
+[0.0.1]: https://github.com/kayiik/llm-translate/releases/tag/v0.0.1
