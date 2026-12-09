@@ -161,3 +161,91 @@ func TestChatToResponsesStreamUsageIsSatisfiedAtTheTerminal(t *testing.T) {
 		})
 	}
 }
+
+// chatResponseWithGenerationID mirrors the chat-completion shape Kilo's
+// router returns for reflection/beam-contributor: a top-level generationId
+// (a gen_<ULID> string, equal to id) beside the documented fields.
+func chatResponseWithGenerationID(generationID any) map[string]any {
+	return map[string]any{
+		"id": "gen_01M9CAM3SBJQTTF4RWWJ4DKJBN", "object": "chat.completion",
+		"created": 1796783874, "model": "reflection/beam-contributor",
+		"choices": []any{map[string]any{
+			"index":         0,
+			"message":       map[string]any{"role": "assistant", "content": "CAPTURE_OK"},
+			"finish_reason": "stop",
+		}},
+		"usage":              map[string]any{"prompt_tokens": 54, "completion_tokens": 16, "total_tokens": 70},
+		"system_fingerprint": "fp_fixture",
+		"generationId":       generationID,
+	}
+}
+
+func TestChatResponseGenerationIDIsAssessedDisplayMetadata(t *testing.T) {
+	for _, edge := range []ConversionID{ConversionMessagesToChat, ConversionResponsesToChat} {
+		t.Run(string(edge), func(t *testing.T) {
+			response := chatResponseWithGenerationID("gen_01M9CAM3SBJQTTF4RWWJ4DKJBN")
+			if a := AssessConversion(edge, PhaseResponse, response, FidelityRequirements{}); a.Feasibility != FeasibilitySupported {
+				t.Fatalf("string generationId rejected: %+v", a)
+			}
+			response["generationId"] = 42
+			if a := AssessConversion(edge, PhaseResponse, response, FidelityRequirements{}); a.Feasibility == FeasibilitySupported || !containsString(a.UnknownPaths, "generationId") {
+				t.Fatalf("non-string generationId was assessed: %+v", a)
+			}
+		})
+	}
+	// The conversions build the target from id, choices, and usage only, so
+	// the tracking identifier must not leak into the converted response.
+	anthropic := OpenAIResponseToAnthropicWithReport(chatResponseWithGenerationID("gen_01M9CAM3SBJQTTF4RWWJ4DKJBN"), "").Value
+	raw, err := json.Marshal(anthropic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "CAPTURE_OK") || strings.Contains(string(raw), "generationId") {
+		t.Fatalf("converted Anthropic response lost text or kept generationId: %s", raw)
+	}
+	responses := ChatResponseToResponsesWithReport("", chatResponseWithGenerationID("gen_01M9CAM3SBJQTTF4RWWJ4DKJBN")).Value
+	raw, err = json.Marshal(responses)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "CAPTURE_OK") || strings.Contains(string(raw), "generationId") {
+		t.Fatalf("converted Responses response lost text or kept generationId: %s", raw)
+	}
+}
+
+func TestChatStreamGenerationIDOnTerminalChunkIsNotUnknown(t *testing.T) {
+	// Kilo SSE chunks carry generationId only on the terminal usage chunk;
+	// the observed-stream path assesses delta keys, never top-level chunk
+	// keys, so it must stay supported. This test pins that behaviour.
+	chunks := []string{
+		`{"id":"gen_01M9CAM7WFMKE87ZDPXD45A5Y2","object":"chat.completion.chunk","created":1796783874,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`,
+		`{"id":"gen_01M9CAM7WFMKE87ZDPXD45A5Y2","object":"chat.completion.chunk","created":1796783874,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{"content":"CAPTURE_OK"},"finish_reason":null}]}`,
+		`{"id":"gen_01M9CAM7WFMKE87ZDPXD45A5Y2","object":"chat.completion.chunk","created":1796783874,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":54,"completion_tokens":16,"total_tokens":70},"generationId":"gen_01M9CAM7WFMKE87ZDPXD45A5Y2"}`,
+		"[DONE]",
+	}
+	var output []string
+	result := OpenAIStreamToAnthropicSSEObserved(pullItems(chunks), "reflection/beam-contributor", func(s string) { output = append(output, s) }, StreamObservationOptions{})
+	if result.Err != nil || !result.Completed {
+		t.Fatalf("generationId chunk stream failed: err=%v completed=%t", result.Err, result.Completed)
+	}
+	if result.Assessment.Feasibility != FeasibilitySupported {
+		t.Fatalf("generationId chunk stream not supported: %+v", result.Assessment)
+	}
+	for _, path := range result.Assessment.UnknownPaths {
+		if strings.Contains(path, "generationId") {
+			t.Fatalf("generationId became unknown on the stream path: %+v", result.Assessment)
+		}
+	}
+	if !strings.Contains(strings.Join(output, ""), "CAPTURE_OK") {
+		t.Fatalf("stream lost text: %v", output)
+	}
+}
+
+func containsString(paths []string, want string) bool {
+	for _, path := range paths {
+		if path == want {
+			return true
+		}
+	}
+	return false
+}
