@@ -239,7 +239,11 @@ func AnthropicRequestToOpenAI(payload map[string]any) ([]map[string]any, map[str
 			}
 		}
 		if role == "assistant" {
-			messages = append(messages, map[string]any{"role": role, "content": strings.Join(assistantText, ""), "tool_calls": calls})
+			msg := map[string]any{"role": role, "content": strings.Join(assistantText, "")}
+			if len(calls) > 0 {
+				msg["tool_calls"] = calls
+			}
+			messages = append(messages, msg)
 		} else if len(parts) > 0 {
 			messages = append(messages, map[string]any{"role": role, "content": parts})
 		}
