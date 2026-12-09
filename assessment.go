@@ -218,6 +218,9 @@ func AssessConversion(id ConversionID, phase ObservationPhase, payload map[strin
 			if phase == PhaseResponse && (id == ConversionResponsesToChat || id == ConversionMessagesToChat) && knownChatResponseGenerationID(k, v) {
 				continue
 			}
+			if phase == PhaseResponse && (id == ConversionResponsesToChat || id == ConversionMessagesToChat) && knownChatResponseUserTier(k, v) {
+				continue
+			}
 			a.UnknownPaths = append(a.UnknownPaths, k)
 		}
 	}
@@ -356,6 +359,22 @@ func finalDisplayPhase(response, item map[string]any) bool {
 // any other type stays unknown.
 func knownChatResponseGenerationID(key string, value any) bool {
 	if key != "generationId" {
+		return false
+	}
+	_, ok := value.(string)
+	return ok
+}
+
+// knownChatResponseUserTier assesses the caller-tier marker Pollinations
+// attaches to the top level of a chat-completion response (observed as
+// "anonymous" on no-key calls; the provider's documented tiers are
+// anonymous, seed, flower, nectar). It carries no content, tool, schema,
+// billing, or replay semantics and is dropped by the Chat-to-Responses and
+// Chat-to-Messages conversions, which build the target from id, choices,
+// and usage only. Only a string value is assessed; any other type stays
+// unknown.
+func knownChatResponseUserTier(key string, value any) bool {
+	if key != "user_tier" {
 		return false
 	}
 	_, ok := value.(string)
