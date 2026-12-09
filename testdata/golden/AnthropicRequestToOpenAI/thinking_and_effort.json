@@ -66,8 +66,7 @@
       },
       {
         "content": "hello",
-        "role": "assistant",
-        "tool_calls": null
+        "role": "assistant"
       }
     ]
   }

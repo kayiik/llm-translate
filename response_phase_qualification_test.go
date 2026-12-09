@@ -241,6 +241,86 @@ func TestChatStreamGenerationIDOnTerminalChunkIsNotUnknown(t *testing.T) {
 	}
 }
 
+// chatResponseWithUserTier mirrors the chat-completion shape Pollinations
+// returns for openai-fast: a top-level user_tier (the caller's tier —
+// "anonymous" on no-key calls; documented tiers are anonymous, seed,
+// flower, nectar) beside the documented fields.
+func chatResponseWithUserTier(userTier any) map[string]any {
+	return map[string]any{
+		"id": "pllns_fixture", "object": "chat.completion",
+		"created": 1796783874, "model": "gpt-oss-20b",
+		"choices": []any{map[string]any{
+			"index":         0,
+			"message":       map[string]any{"role": "assistant", "content": "CAPTURE_OK"},
+			"finish_reason": "stop",
+		}},
+		"usage":     map[string]any{"prompt_tokens": 54, "completion_tokens": 16, "total_tokens": 70},
+		"user_tier": userTier,
+	}
+}
+
+func TestChatResponseUserTierIsAssessedDisplayMetadata(t *testing.T) {
+	for _, edge := range []ConversionID{ConversionMessagesToChat, ConversionResponsesToChat} {
+		t.Run(string(edge), func(t *testing.T) {
+			response := chatResponseWithUserTier("anonymous")
+			if a := AssessConversion(edge, PhaseResponse, response, FidelityRequirements{}); a.Feasibility != FeasibilitySupported {
+				t.Fatalf("string user_tier rejected: %+v", a)
+			}
+			response["user_tier"] = 42
+			if a := AssessConversion(edge, PhaseResponse, response, FidelityRequirements{}); a.Feasibility == FeasibilitySupported || !containsString(a.UnknownPaths, "user_tier") {
+				t.Fatalf("non-string user_tier was assessed: %+v", a)
+			}
+		})
+	}
+	// The conversions build the target from id, choices, and usage only, so
+	// the caller-tier marker must not leak into the converted response.
+	anthropic := OpenAIResponseToAnthropicWithReport(chatResponseWithUserTier("anonymous"), "").Value
+	raw, err := json.Marshal(anthropic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "CAPTURE_OK") || strings.Contains(string(raw), "user_tier") {
+		t.Fatalf("converted Anthropic response lost text or kept user_tier: %s", raw)
+	}
+	responses := ChatResponseToResponsesWithReport("", chatResponseWithUserTier("anonymous")).Value
+	raw, err = json.Marshal(responses)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "CAPTURE_OK") || strings.Contains(string(raw), "user_tier") {
+		t.Fatalf("converted Responses response lost text or kept user_tier: %s", raw)
+	}
+}
+
+func TestChatStreamUserTierOnTerminalChunkIsNotUnknown(t *testing.T) {
+	// Pollinations SSE chunks carry user_tier at the top level of the
+	// terminal usage chunk (as in the non-stream response); the
+	// observed-stream path assesses delta keys, never top-level chunk keys,
+	// so it must stay supported. This test pins that behaviour.
+	chunks := []string{
+		`{"id":"pllns_fixture","object":"chat.completion.chunk","created":1796783874,"model":"gpt-oss-20b","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`,
+		`{"id":"pllns_fixture","object":"chat.completion.chunk","created":1796783874,"model":"gpt-oss-20b","choices":[{"index":0,"delta":{"content":"CAPTURE_OK"},"finish_reason":null}]}`,
+		`{"id":"pllns_fixture","object":"chat.completion.chunk","created":1796783874,"model":"gpt-oss-20b","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":54,"completion_tokens":16,"total_tokens":70},"user_tier":"anonymous"}`,
+		"[DONE]",
+	}
+	var output []string
+	result := OpenAIStreamToAnthropicSSEObserved(pullItems(chunks), "gpt-oss-20b", func(s string) { output = append(output, s) }, StreamObservationOptions{})
+	if result.Err != nil || !result.Completed {
+		t.Fatalf("user_tier chunk stream failed: err=%v completed=%t", result.Err, result.Completed)
+	}
+	if result.Assessment.Feasibility != FeasibilitySupported {
+		t.Fatalf("user_tier chunk stream not supported: %+v", result.Assessment)
+	}
+	for _, path := range result.Assessment.UnknownPaths {
+		if strings.Contains(path, "user_tier") {
+			t.Fatalf("user_tier became unknown on the stream path: %+v", result.Assessment)
+		}
+	}
+	if !strings.Contains(strings.Join(output, ""), "CAPTURE_OK") {
+		t.Fatalf("stream lost text: %v", output)
+	}
+}
+
 func containsString(paths []string, want string) bool {
 	for _, path := range paths {
 		if path == want {

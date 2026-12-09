@@ -7,10 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This file was created on 2026-12-07 and backfilled from the commit history
 and the GitHub release records. Release dates below are the GitHub release
-publication dates. `HEAD` is the `v0.0.8` tag — there is no unreleased code
-on `main` as of 2026-12-08.
+publication dates. `HEAD` is the `v0.0.9` tag — there is no unreleased code
+on `main` as of 2026-12-09.
 
 ## [Unreleased]
+
+## [0.0.9] - 2026-12-09
+
+### Fixed
+
+- Assess Pollinations' top-level `user_tier` caller-tier marker on Chat
+  responses as known display metadata for the Messages→Chat and
+  Responses→Chat response phases (string values only; a non-string value
+  stays unknown), so `POST /v1/messages` via `pollinations/openai-fast`
+  no longer fails with `response_semantics_unassessed at user_tier`. The
+  marker carries no content, tool, schema, billing, or replay semantics
+  and is dropped by both conversions.
+
+- Stop emitting `"tool_calls": null` on text-only assistant messages in
+  the Messages→Chat request conversion: the key is now added only when
+  the message carries at least one valid `tool_use` block. Strict
+  backends (Beam serving `reflection/beam-contributor`) reject a null
+  `tool_calls` with 400 `param=messages.2.tool_calls`, which broke every
+  resumed multi-turn Messages session (Claude four-turn 2/3/4).
 
 ## [0.0.8] - 2026-12-08
 
