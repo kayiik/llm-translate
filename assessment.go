@@ -215,6 +215,9 @@ func AssessConversion(id ConversionID, phase ObservationPhase, payload map[strin
 			if phase == PhaseResponse && id == ConversionChatToResponses && knownResponseDisplayMetadata(k, v) {
 				continue
 			}
+			if phase == PhaseResponse && (id == ConversionResponsesToChat || id == ConversionMessagesToChat) && knownChatResponseGenerationID(k, v) {
+				continue
+			}
 			a.UnknownPaths = append(a.UnknownPaths, k)
 		}
 	}
@@ -342,6 +345,21 @@ func finalDisplayPhase(response, item map[string]any) bool {
 		}
 	}
 	return messages == 1
+}
+
+// knownChatResponseGenerationID assesses the router tracking identifier some
+// Chat backends attach to the top level of a chat-completion response (Kilo's
+// router serves it on responses from reflection/beam-contributor). It carries
+// no content, tool, schema, billing, or replay semantics and is dropped by
+// the Chat-to-Responses and Chat-to-Messages conversions, which build the
+// target from id, choices, and usage only. Only a string value is assessed;
+// any other type stays unknown.
+func knownChatResponseGenerationID(key string, value any) bool {
+	if key != "generationId" {
+		return false
+	}
+	_, ok := value.(string)
+	return ok
 }
 
 func knownResponseDisplayMetadata(key string, value any) bool {

@@ -7,15 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This file was created on 2026-12-07 and backfilled from the commit history
 and the GitHub release records. Release dates below are the GitHub release
-publication dates. `HEAD` (`397b654`) is exactly the `v0.0.7` tag — there is
-no unreleased code on `main` as of 2026-12-08.
+publication dates. `HEAD` is the `v0.0.8` tag — there is no unreleased code
+on `main` as of 2026-12-08.
 
 ## [Unreleased]
+
+## [0.0.8] - 2026-12-08
 
 ### Added
 
 - This CHANGELOG, backfilled from commit history and release records
   (v0.0.1–v0.0.7), including the note on the retracted tags below.
+
+### Fixed
+
+- Assess Kilo's top-level `generationId` router tracking identifier on Chat
+  responses as known display metadata for the Messages→Chat and
+  Responses→Chat response phases (string values only; a non-string value
+  stays unknown), so `POST /v1/messages` via Kilo's `kilo-auto/free` router
+  no longer fails with `response_semantics_unassessed at generationId` when
+  the router serves `reflection/beam-contributor`. The identifier carries no
+  content, tool, schema, billing, or replay semantics and is dropped by
+  both conversions.
 
 ## [0.0.7] - 2026-11-02
 
@@ -119,7 +132,8 @@ observation, structured output, and the bounded realtime audio mapping.
 - `0.0.7` is a formatting-only patch (`responses_stream.go`, for CI) on top
   of `0.0.6`, with no behaviour change.
 
-[Unreleased]: https://github.com/kayiik/llm-translate/compare/v0.0.7...HEAD
+[Unreleased]: https://github.com/kayiik/llm-translate/compare/v0.0.8...HEAD
+[0.0.8]: https://github.com/kayiik/llm-translate/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/kayiik/llm-translate/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/kayiik/llm-translate/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/kayiik/llm-translate/compare/v0.0.4...v0.0.5
