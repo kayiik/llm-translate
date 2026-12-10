@@ -294,6 +294,16 @@ func AssessConversion(id ConversionID, phase ObservationPhase, payload map[strin
 			if !present(value) {
 				return
 			}
+			// A conforming reasoning_details entry on a Chat response being
+			// converted into Anthropic or Responses shape is known opaque
+			// provider metadata, not continuation state this conversion
+			// must preserve: it is dropped with the advisory loss the
+			// conversion already reports at the reasoning_details path.
+			// The streaming assessment is untouched: a delta carrying the
+			// same blob still reports it as material there.
+			if phase == PhaseResponse && (id == ConversionMessagesToChat || id == ConversionResponsesToChat) && knownChatResponseReasoningDetails(path, object) {
+				return
+			}
 			if replayField(key, object) || (key == "id" && object["type"] == "reasoning") {
 				losses = append(losses, material(path, LossDropped, "opaque continuation state is not preserved by this conversion"))
 			}
@@ -363,6 +373,40 @@ func knownChatResponseGenerationID(key string, value any) bool {
 	}
 	_, ok := value.(string)
 	return ok
+}
+
+// knownChatResponseReasoningDetails reports whether a replay-field loss at
+// path sits directly inside a conforming reasoning_details entry of a Chat
+// response message. Some Chat backends (Kilo's meta/muse-ember-1.1:free)
+// attach reasoning_details entries carrying an encrypted opaque blob
+// ({"type":"reasoning.encrypted","data":"opaque"}) to ordinary replies.
+// The Anthropic Messages and OpenAI Responses representations have no slot
+// for that blob, the answer content is preserved, and the wire model already
+// preserves the field raw on Chat-native paths (it is expected back verbatim
+// on the next turn), so for a response being converted INTO Anthropic or
+// Responses shape the replay-fidelity concern behind replayField does not
+// apply: the field is known opaque provider metadata, dropped with the
+// advisory loss the conversion already reports at the reasoning_details
+// path. Only a direct field of a conforming entry is assessed: the entry
+// must be an object whose "data", when present, is a string. A
+// non-conforming shape stays unassessed and fails closed as before.
+func knownChatResponseReasoningDetails(path string, object map[string]any) bool {
+	parts := strings.Split(path, ".")
+	if len(parts) != 6 || parts[0] != "choices" || parts[2] != "message" || parts[3] != "reasoning_details" {
+		return false
+	}
+	if _, err := strconv.Atoi(parts[1]); err != nil {
+		return false
+	}
+	if _, err := strconv.Atoi(parts[4]); err != nil {
+		return false
+	}
+	if data := object["data"]; data != nil {
+		if _, ok := data.(string); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // knownChatResponseUserTier assesses the caller-tier marker Pollinations
@@ -619,6 +663,30 @@ func assessmentNestedUnknowns(payload map[string]any) []string {
 				known += " reasoning"
 			}
 			check(message, path+".message", known)
+			// reasoning_details entries are opaque provider metadata only
+			// in a conforming shape (see
+			// knownChatResponseReasoningDetails). A non-list value, a
+			// non-object entry, or a non-string data blob stays unknown so
+			// the assessment fails closed instead of waving it through.
+			if rawDetails := message["reasoning_details"]; rawDetails != nil {
+				if entries, ok := asList(rawDetails); !ok {
+					unknown = append(unknown, path+".message.reasoning_details")
+				} else {
+					for j, rawEntry := range entries {
+						entryPath := fmt.Sprintf("%s.message.reasoning_details.%d", path, j)
+						entry, ok := asMap(rawEntry)
+						if !ok {
+							unknown = append(unknown, entryPath)
+							continue
+						}
+						if data := entry["data"]; data != nil {
+							if _, ok := data.(string); !ok {
+								unknown = append(unknown, entryPath+".data")
+							}
+						}
+					}
+				}
+			}
 		}
 	}
 	return unknown

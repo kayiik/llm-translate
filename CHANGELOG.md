@@ -7,10 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This file was created on 2026-12-07 and backfilled from the commit history
 and the GitHub release records. Release dates below are the GitHub release
-publication dates. `HEAD` is the `v0.0.9` tag — there is no unreleased code
-on `main` as of 2026-12-09.
+publication dates.
 
 ## [Unreleased]
+
+## [0.0.10] - 2026-12-10
+
+### Fixed
+
+- Assess Chat `reasoning_details` as known opaque provider metadata on the
+  Messages→Chat and Responses→Chat response phases (conforming entries
+  only: an object whose `data`, when present, is a string; a non-list
+  value, a non-object entry, or a non-string `data` blob stays unknown
+  and fails closed), so `POST /v1/messages` via Kilo's
+  `meta/muse-ember-1.1:free` — which returns `reasoning_details` entries
+  carrying an encrypted opaque blob on ordinary replies — no longer fails
+  with `translation would lose
+  choices.0.message.reasoning_details.N.data`. The blob carries no
+  content, tool, schema, billing, or replay semantics for a response
+  being converted into Anthropic or Responses shape and is dropped by
+  both conversions with the advisory loss already reported at the
+  `reasoning_details` path. The streaming assessment is unchanged: an
+  encrypted blob on a delta is still a material loss there.
+
+### Changed
+
+- CI builds and tests with Go 1.27.4 (family standard, #8). This change
+  merged after the v0.0.9 tag and was previously unrecorded here; the
+  header claim that there was no unreleased code on `main` was stale.
 
 ## [0.0.9] - 2026-12-09
 

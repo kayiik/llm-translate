@@ -329,3 +329,147 @@ func containsString(paths []string, want string) bool {
 	}
 	return false
 }
+
+// chatResponseWithReasoningDetails mirrors the chat-completion shape Kilo's
+// meta/muse-ember-1.1:free returns: an assistant message carrying
+// reasoning_details entries beside the documented fields.
+func chatResponseWithReasoningDetails(details any) map[string]any {
+	return map[string]any{
+		"id": "chatcmpl-ember", "object": "chat.completion",
+		"created": 1796783874, "model": "meta/muse-ember-1.1:free",
+		"choices": []any{map[string]any{
+			"index":         0,
+			"message":       map[string]any{"role": "assistant", "content": "CAPTURE_OK", "reasoning_details": details},
+			"finish_reason": "stop",
+		}},
+		"usage": map[string]any{"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+	}
+}
+
+// emberReasoningDetails is the muse-ember shape: encrypted opaque blobs.
+func emberReasoningDetails() []any {
+	return []any{
+		map[string]any{"type": "reasoning.encrypted", "data": "opaque-one"},
+		map[string]any{"type": "reasoning.encrypted", "data": "opaque-two"},
+	}
+}
+
+func TestChatResponseReasoningDetailsIsAssessedOpaqueMetadata(t *testing.T) {
+	for _, edge := range []ConversionID{ConversionMessagesToChat, ConversionResponsesToChat} {
+		t.Run(string(edge), func(t *testing.T) {
+			response := chatResponseWithReasoningDetails(emberReasoningDetails())
+			a := AssessConversion(edge, PhaseResponse, response, FidelityRequirements{})
+			if a.Feasibility != FeasibilitySupported {
+				t.Fatalf("muse-ember reasoning_details rejected: %+v", a)
+			}
+			if a.Report.HasMaterialLoss() {
+				t.Fatalf("muse-ember reasoning_details kept a material loss: %+v", a)
+			}
+			requireLoss(t, a.Report, "choices.0.message.reasoning_details", LossAdvisory)
+			for _, path := range a.UnknownPaths {
+				if strings.Contains(path, "reasoning_details") {
+					t.Fatalf("reasoning_details became unknown: %+v", a)
+				}
+			}
+			// The same asymmetry holds for a reasoning.text entry carrying
+			// a signature: opaque provider metadata dropped with the
+			// advisory loss, not continuation state this conversion must
+			// preserve.
+			response = chatResponseWithReasoningDetails([]any{map[string]any{"type": "reasoning.text", "text": "hmm", "signature": "sig-r"}})
+			if a := AssessConversion(edge, PhaseResponse, response, FidelityRequirements{}); a.Feasibility != FeasibilitySupported || a.Report.HasMaterialLoss() {
+				t.Fatalf("reasoning.text reasoning_details rejected: %+v", a)
+			}
+			// Non-conforming shapes stay unassessed and fail closed.
+			for _, tc := range []struct {
+				name    string
+				details any
+				unknown string
+			}{
+				{"non-string data", []any{map[string]any{"type": "reasoning.encrypted", "data": 42}}, "choices.0.message.reasoning_details.0.data"},
+				{"non-object entry", []any{"opaque"}, "choices.0.message.reasoning_details.0"},
+				{"non-list value", "opaque", "choices.0.message.reasoning_details"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					response := chatResponseWithReasoningDetails(tc.details)
+					a := AssessConversion(edge, PhaseResponse, response, FidelityRequirements{})
+					if a.Feasibility == FeasibilitySupported || !containsString(a.UnknownPaths, tc.unknown) {
+						t.Fatalf("non-conforming reasoning_details was assessed: %+v", a)
+					}
+				})
+			}
+		})
+	}
+	// The conversions build the target from id, choices, and usage only, so
+	// the opaque blob must not leak into the converted response.
+	anthropic := OpenAIResponseToAnthropicWithReport(chatResponseWithReasoningDetails(emberReasoningDetails()), "").Value
+	raw, err := json.Marshal(anthropic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "CAPTURE_OK") || strings.Contains(string(raw), "reasoning_details") || strings.Contains(string(raw), "opaque-one") {
+		t.Fatalf("converted Anthropic response lost text or kept reasoning_details: %s", raw)
+	}
+	responses := ChatResponseToResponsesWithReport("", chatResponseWithReasoningDetails(emberReasoningDetails())).Value
+	raw, err = json.Marshal(responses)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "CAPTURE_OK") || strings.Contains(string(raw), "reasoning_details") || strings.Contains(string(raw), "opaque-one") {
+		t.Fatalf("converted Responses response lost text or kept reasoning_details: %s", raw)
+	}
+}
+
+func TestChatStreamReasoningDetailsDeltaIsKnown(t *testing.T) {
+	// The observed-stream path assesses delta keys, never the response
+	// shape, so reasoning_details on a delta is known there. A
+	// reasoning.text entry converts with only the advisory loss. An
+	// encrypted blob on a delta is still reported as a material loss —
+	// the stream cannot emit it — exactly as the gateway's streaming
+	// test expects. This test pins that behaviour; it does not change it.
+	t.Run("text delta stays supported", func(t *testing.T) {
+		chunks := []string{
+			`{"id":"ember_fixture","object":"chat.completion.chunk","created":1796783874,"model":"meta/muse-ember-1.1:free","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`,
+			`{"id":"ember_fixture","object":"chat.completion.chunk","created":1796783874,"model":"meta/muse-ember-1.1:free","choices":[{"index":0,"delta":{"content":"CAPTURE_OK","reasoning_details":[{"type":"reasoning.text","text":"hmm"}]},"finish_reason":null}]}`,
+			`{"id":"ember_fixture","object":"chat.completion.chunk","created":1796783874,"model":"meta/muse-ember-1.1:free","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`,
+			"[DONE]",
+		}
+		var output []string
+		result := OpenAIStreamToAnthropicSSEObserved(pullItems(chunks), "meta/muse-ember-1.1:free", func(s string) { output = append(output, s) }, StreamObservationOptions{})
+		if result.Err != nil || !result.Completed {
+			t.Fatalf("reasoning.text chunk stream failed: err=%v completed=%t", result.Err, result.Completed)
+		}
+		if result.Assessment.Feasibility != FeasibilitySupported {
+			t.Fatalf("reasoning.text chunk stream not supported: %+v", result.Assessment)
+		}
+		for _, path := range result.Assessment.UnknownPaths {
+			if strings.Contains(path, "reasoning_details") {
+				t.Fatalf("reasoning_details became unknown on the stream path: %+v", result.Assessment)
+			}
+		}
+		if !strings.Contains(strings.Join(output, ""), "CAPTURE_OK") {
+			t.Fatalf("stream lost text: %v", output)
+		}
+	})
+	t.Run("encrypted delta stays a known material loss", func(t *testing.T) {
+		chunks := []string{
+			`{"id":"ember_fixture","object":"chat.completion.chunk","created":1796783874,"model":"meta/muse-ember-1.1:free","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`,
+			`{"id":"ember_fixture","object":"chat.completion.chunk","created":1796783874,"model":"meta/muse-ember-1.1:free","choices":[{"index":0,"delta":{"content":"CAPTURE_OK","reasoning_details":[{"type":"reasoning.encrypted","data":"opaque"}]},"finish_reason":null}]}`,
+			`{"id":"ember_fixture","object":"chat.completion.chunk","created":1796783874,"model":"meta/muse-ember-1.1:free","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`,
+			"[DONE]",
+		}
+		var output []string
+		result := OpenAIStreamToAnthropicSSEObserved(pullItems(chunks), "meta/muse-ember-1.1:free", func(s string) { output = append(output, s) }, StreamObservationOptions{})
+		if result.Err != nil || !result.Completed {
+			t.Fatalf("encrypted chunk stream failed: err=%v completed=%t", result.Err, result.Completed)
+		}
+		for _, path := range result.Assessment.UnknownPaths {
+			if strings.Contains(path, "reasoning_details") {
+				t.Fatalf("reasoning_details became unknown on the stream path: %+v", result.Assessment)
+			}
+		}
+		requireLoss(t, result.Assessment.Report, "choices.0.delta.reasoning_details.0.data", LossMaterial)
+		if !strings.Contains(strings.Join(output, ""), "CAPTURE_OK") {
+			t.Fatalf("stream lost text: %v", output)
+		}
+	})
+}
