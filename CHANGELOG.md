@@ -11,6 +11,12 @@ publication dates.
 
 ## [Unreleased]
 
+### Changed
+
+- CI builds and tests with Go 1.27.5 (family standard, #10), fixing
+  the reachable standard-library vulnerability GO-2026-7038
+  (`encoding/json`) reported by `govulncheck` under Go 1.27.4.
+
 ## [0.0.10] - 2026-12-10
 
 ### Fixed
