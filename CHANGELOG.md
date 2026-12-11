@@ -11,6 +11,17 @@ publication dates.
 
 ## [Unreleased]
 
+### Fixed
+
+- Releases are now published by a tag-triggered workflow instead of by
+  hand: it validates the tag (strict semver, main head or a resumable
+  staged draft, not retracted, newer than the latest published
+  release, CHANGELOG section present), runs CI, then stages and
+  publishes the release with the CHANGELOG section as notes. CI also
+  runs semantic workflow-wiring checks with self-tests against the
+  pre-fix shapes from the family release failures. No library
+  behaviour change.
+
 ### Changed
 
 - CI builds and tests with Go 1.27.5 (family standard, #10), fixing
